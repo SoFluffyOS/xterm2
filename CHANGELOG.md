@@ -1,5 +1,11 @@
 ## [Unreleased]
 
+* A finger's tap acts when it lifts: it clears the selection or brings up
+  the keyboard then, not as it lands, so a finger that scrolls or holds does
+  neither. A mouse still acts on the press.
+* Add `TerminalView.onLongPressStart`, called for a finger's long press
+  instead of selecting the word under it, such as to open a menu.
+
 * Let a closed terminal go. Flutter keeps the last text input client after
   its connection closes, and that was the view's state, so a closed terminal
   and its buffer stayed in memory until another field took input. Each

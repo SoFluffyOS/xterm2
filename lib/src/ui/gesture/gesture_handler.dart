@@ -19,6 +19,8 @@ class TerminalGestureHandler extends StatefulWidget {
     this.onTapUp,
     this.onSingleTapUp,
     this.onTapDown,
+    this.onFingerTapUp,
+    this.onLongPressStart,
     this.onSecondaryTapDown,
     this.onSecondaryTapUp,
     this.onTertiaryTapDown,
@@ -37,6 +39,13 @@ class TerminalGestureHandler extends StatefulWidget {
   final GestureTapUpCallback? onSingleTapUp;
 
   final GestureTapDownCallback? onTapDown;
+
+  /// Called when a finger's single tap lifts, whether or not the application
+  /// tracks the mouse.
+  final GestureTapUpCallback? onFingerTapUp;
+
+  /// Called for a finger's long press instead of selecting the word under it.
+  final GestureLongPressStartCallback? onLongPressStart;
 
   final GestureTapDownCallback? onSecondaryTapDown;
 
@@ -114,7 +123,12 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
         onTapUp: (details) {
           if (!_applicationHandlesTap) widget.onTapUp?.call(details);
         },
-        onSingleTapUp: onSingleTapUp,
+        onSingleTapUp: (details) {
+          if (isFingerPointer(details.kind)) {
+            widget.onFingerTapUp?.call(details);
+          }
+          onSingleTapUp(details);
+        },
         onRepeatedTapUp: onSingleTapUp,
         onTapDown: onTapDown,
         onSecondaryTapDown: onSecondaryTapDown,
@@ -448,6 +462,12 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
   }
 
   void onLongPressStart(LongPressStartDetails details) {
+    if (widget.onLongPressStart case final callback?) {
+      _lastLongPressStartDetails = null;
+      callback(details);
+      return;
+    }
+
     _lastLongPressStartDetails = details;
     renderTerminal.selectWord(details.localPosition);
   }

@@ -1,3 +1,5 @@
+import 'package:flutter/gestures.dart';
+
 enum PointerInput {
   /// Taps / buttons presses & releases.
   tap,
@@ -27,3 +29,13 @@ class PointerInputs {
           PointerInput.move,
         };
 }
+
+/// Whether a pointer of this kind is a finger or a pen on a touch screen,
+/// whose taps act on release, as a mouse's act on press.
+bool isFingerPointer(PointerDeviceKind? kind) => switch (kind) {
+      PointerDeviceKind.touch ||
+      PointerDeviceKind.stylus ||
+      PointerDeviceKind.invertedStylus =>
+        true,
+      _ => false,
+    };

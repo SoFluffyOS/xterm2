@@ -14,6 +14,7 @@ import 'package:xterm2/src/ui/keyboard_listener.dart';
 import 'package:xterm2/src/ui/keyboard_visibility.dart';
 import 'package:xterm2/src/ui/kitty_modifier_key_filter.dart';
 import 'package:xterm2/src/ui/palette_builder.dart';
+import 'package:xterm2/src/ui/pointer_input.dart';
 import 'package:xterm2/src/ui/paint_extension.dart';
 import 'package:xterm2/src/ui/render.dart';
 import 'package:xterm2/src/ui/scroll_handler.dart';
@@ -109,6 +110,7 @@ class TerminalView extends StatefulWidget {
     this.onHyperlinkTap,
     this.onSecondaryTapDown,
     this.onSecondaryTapUp,
+    this.onLongPressStart,
     this.mouseCursor = SystemMouseCursors.text,
     this.keyboardType = TextInputType.emailAddress,
     this.keyboardAppearance = Brightness.dark,
@@ -198,6 +200,11 @@ class TerminalView extends StatefulWidget {
 
   /// Function called when the user stops holding down a secondary button.
   final void Function(TapUpDetails, CellOffset)? onSecondaryTapUp;
+
+  /// Called when a finger holds still on the terminal for a long press. When
+  /// set, a long press no longer selects the word under the finger; it is
+  /// left to this callback, such as to open a menu.
+  final void Function(LongPressStartDetails, CellOffset)? onLongPressStart;
 
   /// The mouse cursor for mouse pointers that are hovering over the terminal.
   /// [SystemMouseCursors.text] by default.
@@ -556,6 +563,9 @@ class TerminalViewState extends State<TerminalView> {
       terminalController: _controller,
       onTapUp: _onTapUp,
       onTapDown: _onTapDown,
+      onFingerTapUp: _onFingerTapUp,
+      onLongPressStart:
+          widget.onLongPressStart != null ? _onLongPressStart : null,
       onSecondaryTapDown:
           widget.onSecondaryTapDown != null ? _onSecondaryTapDown : null,
       onSecondaryTapUp:
@@ -653,7 +663,25 @@ class TerminalViewState extends State<TerminalView> {
     return false;
   }
 
-  void _onTapDown(_) {
+  /// A mouse acts on the press; a finger waits for the tap to lift, so a
+  /// finger that scrolls or holds for a menu neither clears the selection nor
+  /// brings up the keyboard.
+  void _onTapDown(TapDownDetails details) {
+    if (isFingerPointer(details.kind)) return;
+    _activate();
+  }
+
+  void _onFingerTapUp(TapUpDetails details) {
+    _activate();
+  }
+
+  void _onLongPressStart(LongPressStartDetails details) {
+    final offset = renderTerminal.getCellOffset(details.localPosition);
+    widget.onLongPressStart?.call(details, offset);
+  }
+
+  /// Clears the selection, or else asks for the keyboard.
+  void _activate() {
     if (_controller.selection != null) {
       _controller.clearSelection();
     } else {
