@@ -1,3 +1,6 @@
+import 'dart:math' show max;
+import 'dart:ui' show ParagraphBuilder, ParagraphConstraints;
+
 import 'package:flutter/widgets.dart';
 
 const _kDefaultFontSize = 13.0;
@@ -123,6 +126,33 @@ class TerminalStyle {
       decorationColor: decorationColor,
       fontFeatures: _kTerminalFontFeatures,
     );
+  }
+
+  /// The size of one cell of a terminal drawn in this style: the widest
+  /// and tallest of the printable ASCII characters at [textScaler]. The
+  /// terminal lays out its grid with it, so it also tells how many columns
+  /// and rows a view would hold at another font size.
+  Size measureCellSize({TextScaler textScaler = TextScaler.noScaling}) {
+    final textStyle = toTextStyle();
+    final paragraphStyle = textStyle.getParagraphStyle();
+    final textStyleRun = textStyle.getTextStyle(textScaler: textScaler);
+
+    var width = 0.0;
+    var height = 0.0;
+    for (var codePoint = 0x21; codePoint <= 0x7e; codePoint++) {
+      final builder = ParagraphBuilder(paragraphStyle);
+      builder.pushStyle(textStyleRun);
+      builder.addText(String.fromCharCode(codePoint));
+
+      final paragraph = builder.build();
+      paragraph.layout(const ParagraphConstraints(width: double.infinity));
+
+      width = max(width, paragraph.maxIntrinsicWidth);
+      height = max(height, paragraph.height);
+      paragraph.dispose();
+    }
+
+    return Size(width, height);
   }
 
   TerminalStyle copyWith({

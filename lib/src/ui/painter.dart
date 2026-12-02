@@ -1,5 +1,4 @@
 import 'dart:math' show max, min;
-import 'dart:ui';
 import 'package:flutter/painting.dart';
 
 import 'package:xterm2/src/ui/palette_builder.dart';
@@ -119,28 +118,8 @@ class TerminalPainter {
     _paragraphCache.clear();
   }
 
-  Size _measureCharSize() {
-    final textStyle = _textStyle.toTextStyle();
-    final paragraphStyle = textStyle.getParagraphStyle();
-    final textStyleRun = textStyle.getTextStyle(textScaler: _textScaler);
-
-    var width = 0.0;
-    var height = 0.0;
-    for (var codePoint = 0x21; codePoint <= 0x7e; codePoint++) {
-      final builder = ParagraphBuilder(paragraphStyle);
-      builder.pushStyle(textStyleRun);
-      builder.addText(String.fromCharCode(codePoint));
-
-      final paragraph = builder.build();
-      paragraph.layout(ParagraphConstraints(width: double.infinity));
-
-      width = max(width, paragraph.maxIntrinsicWidth);
-      height = max(height, paragraph.height);
-      paragraph.dispose();
-    }
-
-    return Size(width, height);
-  }
+  Size _measureCharSize() =>
+      _textStyle.measureCellSize(textScaler: _textScaler);
 
   TerminalCellForegroundFilter? cellForegroundFilter;
 

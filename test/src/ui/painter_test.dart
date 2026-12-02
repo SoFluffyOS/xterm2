@@ -8,6 +8,23 @@ import 'package:xterm2/src/ui/painter.dart';
 import 'package:xterm2/xterm.dart';
 
 void main() {
+  test('the cell size is the style\'s measured cell size', () {
+    const style = TerminalStyle(fontSize: 17);
+    const scaler = TextScaler.linear(1.3);
+    final painter = TerminalPainter(
+      theme: TerminalThemes.whiteOnBlack,
+      textStyle: style,
+      textScaler: scaler,
+    );
+
+    expect(painter.cellSize, style.measureCellSize(textScaler: scaler));
+    expect(
+      style.copyWith(fontSize: 34).measureCellSize().width,
+      greaterThan(style.measureCellSize().width),
+    );
+    painter.dispose();
+  });
+
   test('reverse display swaps normal cell backgrounds', () {
     final painter = TerminalPainter(
       theme: TerminalThemes.whiteOnBlack,
