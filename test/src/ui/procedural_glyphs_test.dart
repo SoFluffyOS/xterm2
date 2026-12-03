@@ -1,4 +1,4 @@
-import 'dart:math' show max, sqrt;
+import 'dart:math' show max, min, sqrt;
 import 'dart:typed_data';
 import 'dart:ui';
 
@@ -272,6 +272,100 @@ void main() {
       image.dispose();
       picture.dispose();
     }
+  });
+
+  test('rounded box corners draw as before when no line width is set',
+      () async {
+    const ratio = 1.25;
+    const origin = Offset(0.27, 0.35);
+    // A cell taller than wide, as text cells are, and one wider than tall,
+    // where a corner's horizontal end runs straight to the cell's edge.
+    const sizes = [Size(10.3, 21.7), Size(21.7, 10.3)];
+    // Room for a cell of either size.
+    const pitch = Size(22, 22);
+    const corners = [0x256d, 0x256e, 0x256f, 0x2570];
+    final paint = Paint()..color = const Color(0xffffffff);
+
+    // A corner as drawn before a line width could be set: one antialiased
+    // stroke, 12% of the cell's width, at least a pixel, and the half pixel
+    // of overlap on either side, from the middle of one edge to the middle of
+    // the next, turning at half the cell's shorter side.
+    void paintBefore(Canvas canvas, Offset offset, Size size, int codePoint) {
+      final x = offset.dx;
+      final y = offset.dy;
+      final centerX = x + size.width / 2;
+      final centerY = y + size.height / 2;
+      final isRight = codePoint == 0x256d || codePoint == 0x2570;
+      final isDown = codePoint == 0x256d || codePoint == 0x256e;
+      final horizontalDirection = isRight ? 1.0 : -1.0;
+      final verticalDirection = isDown ? 1.0 : -1.0;
+      final radius = min(size.width, size.height) / 2;
+      canvas.save();
+      canvas.clipRect(offset & size, doAntiAlias: false);
+      canvas.drawPath(
+        Path()
+          ..moveTo(centerX, isDown ? y + size.height : y)
+          ..lineTo(centerX, centerY + verticalDirection * radius)
+          ..cubicTo(
+            centerX,
+            centerY + verticalDirection * 0.25 * radius,
+            centerX + horizontalDirection * 0.25 * radius,
+            centerY,
+            centerX + horizontalDirection * radius,
+            centerY,
+          )
+          ..lineTo(isRight ? x + size.width : x, centerY),
+        Paint()
+          ..color = paint.color
+          ..strokeWidth = max(1.0, size.width * 0.12) + 0.5 * 2
+          ..style = PaintingStyle.stroke
+          ..strokeCap = StrokeCap.butt
+          ..strokeJoin = StrokeJoin.round
+          ..isAntiAlias = true,
+      );
+      canvas.restore();
+    }
+
+    // Each size in a row of its own, each corner in a column, apart.
+    Future<ByteData> render(
+      void Function(Canvas, Offset, Size, int) paintCorner,
+    ) async {
+      final recorder = PictureRecorder();
+      final canvas = Canvas(recorder)..scale(ratio);
+      for (final (row, size) in sizes.indexed) {
+        for (final (column, codePoint) in corners.indexed) {
+          final offset =
+              origin.translate(pitch.width * column, pitch.height * row);
+          paintCorner(canvas, offset, size, codePoint);
+        }
+      }
+      final picture = recorder.endRecording();
+      final image = await picture.toImage(
+        ((origin.dx + pitch.width * corners.length) * ratio).ceil(),
+        ((origin.dy + pitch.height * sizes.length) * ratio).ceil(),
+      );
+      final bytes = await image.toByteData(format: ImageByteFormat.rawRgba);
+      image.dispose();
+      picture.dispose();
+      if (bytes == null) {
+        fail('Expected corner image bytes');
+      }
+      return bytes;
+    }
+
+    final before = await render(paintBefore);
+    final now = await render(
+      (canvas, offset, size, codePoint) => paintProceduralGlyph(
+        canvas,
+        offset,
+        size,
+        codePoint,
+        paint,
+        devicePixelRatio: ratio,
+      ),
+    );
+
+    expect(now.buffer.asUint8List(), before.buffer.asUint8List());
   });
 
   test('box lines draw at a set line width, whole across cells', () async {

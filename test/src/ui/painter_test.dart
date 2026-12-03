@@ -917,6 +917,41 @@ void main() {
     painter.dispose();
   });
 
+  test('a rounded corner meets the line it joins on the same pixels', () async {
+    const ratio = 1.25;
+    const origin = ui.Offset(1, 0.2);
+    final painter = TerminalPainter(
+      theme: TerminalThemes.whiteOnBlack,
+      // One logical pixel, 1.25 physical ones, drawn as one.
+      textStyle: const TerminalStyle(
+        fontSize: 20,
+        height: 1,
+        boxDrawingWeight: 0.05,
+      ),
+      textScaler: TextScaler.noScaling,
+    )..devicePixelRatio = ratio;
+    final line = BufferLine(2)
+      ..setCell(0, 0x256d, 1, CursorStyle())
+      ..setCell(1, 0x2500, 1, CursorStyle());
+
+    final image = await _paintLineAtRatio(painter, line, origin, ratio);
+    final bytes = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+    if (bytes == null) {
+      fail('Expected corner image bytes');
+    }
+
+    final join = ((origin.dx + painter.cellSize.width) * ratio).round();
+    final straight = _alphasInColumn(bytes, image.width, image.height, join);
+    expect(straight.values, [255]);
+    expect(
+      _alphasInColumn(bytes, image.width, image.height, join - 1),
+      straight,
+    );
+
+    image.dispose();
+    painter.dispose();
+  });
+
   test('paintLine strikes through procedural glyphs', () async {
     final painter = TerminalPainter(
       theme: TerminalThemes.whiteOnBlack,
@@ -1404,4 +1439,34 @@ int _alphaRunInColumn(ByteData byteData, int width, int height, int x) {
     }
   }
   return run;
+}
+
+/// Paints [line] at [origin] on a canvas scaled by [ratio], as a screen of
+/// that pixel ratio shows it, into an image as large as the line.
+Future<ui.Image> _paintLineAtRatio(
+  TerminalPainter painter,
+  BufferLine line,
+  ui.Offset origin,
+  double ratio,
+) async {
+  final recorder = ui.PictureRecorder();
+  final canvas = ui.Canvas(recorder)..scale(ratio);
+  painter.paintLine(canvas, origin, line);
+  final picture = recorder.endRecording();
+  final cell = painter.cellSize;
+  final image = await picture.toImage(
+    ((origin.dx + cell.width * line.length) * ratio).ceil(),
+    ((origin.dy + cell.height) * ratio).ceil(),
+  );
+  picture.dispose();
+  return image;
+}
+
+/// The alpha of each painted pixel in the column at [x], by its row.
+Map<int, int> _alphasInColumn(ByteData byteData, int width, int height, int x) {
+  return {
+    for (var y = 0; y < height; y++)
+      if (_alphaAt(byteData, width, x, y) != 0)
+        y: _alphaAt(byteData, width, x, y),
+  };
 }

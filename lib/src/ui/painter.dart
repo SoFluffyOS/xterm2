@@ -571,6 +571,7 @@ class TerminalPainter {
           charCode,
           _foregroundPaint,
           lineWidth: _boxLineWidth,
+          devicePixelRatio: _devicePixelRatio,
         )) {
       _paintManualDecorations(
         canvas,

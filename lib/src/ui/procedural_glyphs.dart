@@ -470,6 +470,10 @@ const _octantMasks = <int>[
 /// [lineWidth] is the width of a light box-drawing line in logical pixels,
 /// as drawn; heavy lines are twice as wide. When null, light lines are 12%
 /// of the cell's width, at least one pixel, plus the overlap.
+///
+/// [devicePixelRatio] is how many physical pixels a logical pixel takes. At a
+/// set [lineWidth], a rounded corner's curve stays far enough inside its cell
+/// for the pixels at its edges to be filled as the lines it joins are.
 bool paintProceduralGlyph(
   Canvas canvas,
   Offset offset,
@@ -477,6 +481,7 @@ bool paintProceduralGlyph(
   int codePoint,
   Paint paint, {
   double? lineWidth,
+  double devicePixelRatio = 1.0,
 }) {
   if (!_isProceduralGlyph(codePoint)) {
     return false;
@@ -491,6 +496,7 @@ bool paintProceduralGlyph(
     codePoint,
     paint,
     lineWidth,
+    devicePixelRatio,
   );
   canvas.restore();
   return painted;
@@ -503,6 +509,7 @@ bool _paintProceduralGlyph(
   int codePoint,
   Paint paint,
   double? lineWidth,
+  double devicePixelRatio,
 ) {
   final x = offset.dx;
   final y = offset.dy;
@@ -1717,18 +1724,38 @@ bool _paintProceduralGlyph(
       };
       final radius = min(width, height) / 2;
       const controlPointScale = 0.25;
-      final arcPath = Path()
-        ..moveTo(centerX, verticalY)
-        ..lineTo(centerX, centerY + verticalDirection * radius)
-        ..cubicTo(
-          centerX,
-          centerY + verticalDirection * controlPointScale * radius,
-          centerX + horizontalDirection * controlPointScale * radius,
-          centerY,
-          centerX + horizontalDirection * radius,
-          centerY,
-        )
-        ..lineTo(horizontalX, centerY);
+      // At a set line width, the arc's straight ends are filled as the lines
+      // they join are, so that they fall on the same pixels wherever the
+      // terminal sits, and only its curve is antialiased. The curve turns a
+      // pixel and a half inside the cell's edges, as far in as the last pixel
+      // the cell holds can start, so that pixel is the line's alone.
+      final turn = switch (lineWidth) {
+        null => radius,
+        _ => radius - 1.5 / devicePixelRatio,
+      };
+      final curveX = centerX + horizontalDirection * turn;
+      final curveY = centerY + verticalDirection * turn;
+      final arcPath = Path();
+      if (lineWidth == null) {
+        arcPath
+          ..moveTo(centerX, verticalY)
+          ..lineTo(centerX, curveY);
+      } else {
+        horizontal(min(curveX, horizontalX), max(curveX, horizontalX), thin);
+        vertical(min(curveY, verticalY), max(curveY, verticalY), thin);
+        arcPath.moveTo(centerX, curveY);
+      }
+      arcPath.cubicTo(
+        centerX,
+        centerY + verticalDirection * controlPointScale * turn,
+        centerX + horizontalDirection * controlPointScale * turn,
+        centerY,
+        curveX,
+        centerY,
+      );
+      if (lineWidth == null) {
+        arcPath.lineTo(horizontalX, centerY);
+      }
       canvas.drawPath(
         arcPath,
         Paint()
