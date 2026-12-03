@@ -832,6 +832,89 @@ void main() {
     );
     expect(style.copyWith(fontFamilyFallback: ['A', 'C']), isNot(style));
     expect(style.copyWith(drawBoldTextWithBrightColors: true), isNot(style));
+    expect(style.copyWith(boxDrawingWeight: 0.08), isNot(style));
+  });
+
+  test('TerminalStyle.boxDrawingWeight sets box lines from the font size',
+      () async {
+    final widths = <String, int>{};
+    for (final (name, weight, scaler) in [
+      ('default', null, TextScaler.noScaling),
+      ('0.05', 0.05, TextScaler.noScaling),
+      ('0.05 scaled twice', 0.05, const TextScaler.linear(2)),
+    ]) {
+      final painter = TerminalPainter(
+        theme: TerminalThemes.whiteOnBlack,
+        textStyle: TerminalStyle(
+          fontSize: 20,
+          height: 1,
+          boxDrawingWeight: weight,
+        ),
+        textScaler: scaler,
+      );
+      final line = BufferLine(1)..setCell(0, 0x2500, 1, CursorStyle());
+
+      final image = await _paintLine(painter, line);
+      final bytes = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+      if (bytes == null) {
+        fail('Expected line image bytes');
+      }
+      widths[name] = _alphaRunInColumn(bytes, image.width, image.height, 2);
+
+      image.dispose();
+      painter.dispose();
+    }
+
+    expect(widths['0.05'], 1);
+    expect(widths['0.05 scaled twice'], 2);
+    expect(widths['default'], greaterThan(widths['0.05']!));
+  });
+
+  test('box lines cover whole physical pixels at a fractional pixel ratio',
+      () async {
+    const ratio = 1.1;
+    final painter = TerminalPainter(
+      theme: TerminalThemes.whiteOnBlack,
+      // 1.2 logical pixels, 1.32 physical ones.
+      textStyle: const TerminalStyle(
+        fontSize: 20,
+        height: 1,
+        boxDrawingWeight: 0.06,
+      ),
+      textScaler: TextScaler.noScaling,
+    )..devicePixelRatio = ratio;
+    final line = BufferLine(1)..setCell(0, 0x2500, 1, CursorStyle());
+    final recorder = ui.PictureRecorder();
+    final canvas = ui.Canvas(recorder)..scale(ratio);
+    for (var row = 0; row < 4; row++) {
+      painter.paintLine(
+        canvas,
+        ui.Offset(0, row * painter.cellSize.height),
+        line,
+      );
+    }
+    final picture = recorder.endRecording();
+    final image = await picture.toImage(20, 100);
+    final bytes = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+    if (bytes == null) {
+      fail('Expected line image bytes');
+    }
+
+    final runs = <int>[];
+    var run = 0;
+    for (var y = 0; y < image.height; y++) {
+      if (_alphaAt(bytes, image.width, 2, y) != 0) {
+        run++;
+      } else if (run > 0) {
+        runs.add(run);
+        run = 0;
+      }
+    }
+    expect(runs, [1, 1, 1, 1]);
+
+    image.dispose();
+    picture.dispose();
+    painter.dispose();
   });
 
   test('paintLine strikes through procedural glyphs', () async {
@@ -1280,4 +1363,14 @@ int _paintedColumnCount(ByteData byteData, int width, int y, int endX) {
     }
   }
   return count;
+}
+
+int _alphaRunInColumn(ByteData byteData, int width, int height, int x) {
+  var run = 0;
+  for (var y = 0; y < height; y++) {
+    if (_alphaAt(byteData, width, x, y) != 0) {
+      run++;
+    }
+  }
+  return run;
 }

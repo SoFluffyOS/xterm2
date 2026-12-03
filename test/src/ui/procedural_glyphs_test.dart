@@ -239,6 +239,118 @@ void main() {
     }
   });
 
+  test('box lines keep their default width when no line width is set',
+      () async {
+    const sizes = [Size(8, 16), Size(10, 20), Size(20, 40)];
+
+    for (final size in sizes) {
+      final recorder = PictureRecorder();
+      final canvas = Canvas(recorder);
+      final paint = Paint()..color = const Color(0xffffffff);
+      paintProceduralGlyph(canvas, Offset.zero, size, 0x2500, paint);
+
+      final picture = recorder.endRecording();
+      final imageWidth = size.width.round();
+      final imageHeight = size.height.round();
+      final image = await picture.toImage(imageWidth, imageHeight);
+      final bytes = await image.toByteData(format: ImageByteFormat.rawRgba);
+      if (bytes == null) {
+        fail('Expected default-width image bytes');
+      }
+
+      // 12% of the cell's width, at least a pixel, and the half pixel of
+      // overlap on either side.
+      final runs =
+          _alphaRunsInColumn(bytes, imageWidth, imageHeight, imageWidth ~/ 2);
+      expect(runs, hasLength(1), reason: '${size.width}x${size.height}');
+      expect(
+        runs.single,
+        closeTo(max(1.0, size.width * 0.12) + 1, 1),
+        reason: '${size.width}x${size.height}',
+      );
+
+      image.dispose();
+      picture.dispose();
+    }
+  });
+
+  test('box lines draw at a set line width, whole across cells', () async {
+    const sizes = [Size(8, 16), Size(10, 20), Size(20, 40)];
+    const scales = [1.0, 2.0, 3.0];
+    // Light horizontal and vertical, heavy horizontal, double horizontal,
+    // each with the widths of its strokes and gaps in line widths.
+    const glyphs = [
+      (0x2500, true, [1]),
+      (0x2502, false, [1]),
+      (0x2501, true, [2]),
+      (0x2550, true, [1, 1, 1]),
+    ];
+
+    for (final size in sizes) {
+      for (final scale in scales) {
+        for (final (codePoint, isHorizontal, widths) in glyphs) {
+          final recorder = PictureRecorder();
+          final canvas = Canvas(recorder)..scale(scale);
+          final paint = Paint()..color = const Color(0xffffffff);
+          for (var cell = 0; cell < 2; cell++) {
+            paintProceduralGlyph(
+              canvas,
+              Offset(size.width * cell, 0),
+              size,
+              codePoint,
+              paint,
+              lineWidth: 1,
+            );
+          }
+
+          final picture = recorder.endRecording();
+          final imageWidth = (size.width * 2 * scale).round();
+          final imageHeight = (size.height * scale).round();
+          final image = await picture.toImage(imageWidth, imageHeight);
+          final bytes = await image.toByteData(format: ImageByteFormat.rawRgba);
+          if (bytes == null) {
+            fail('Expected set-width image bytes');
+          }
+
+          final dimensions = '${size.width}x${size.height} at ${scale}x';
+          final glyph = 'U+${codePoint.toRadixString(16)}';
+          final across = switch (isHorizontal) {
+            true => _alphaRunsInColumn(
+                bytes,
+                imageWidth,
+                imageHeight,
+                imageWidth ~/ 4,
+              ),
+            false => _alphaRunsInRow(bytes, imageWidth, imageHeight ~/ 2)
+                .take(1)
+                .toList(),
+          };
+          expect(
+            across,
+            [for (final width in widths) (width * scale).round()],
+            reason: '$glyph at $dimensions',
+          );
+          if (isHorizontal) {
+            for (var y = 0; y < imageHeight; y++) {
+              final x = imageWidth ~/ 4;
+              if (bytes.getUint8((y * imageWidth + x) * 4 + 3) == 0) {
+                continue;
+              }
+              expect(
+                _alphaRunsInRow(bytes, imageWidth, y),
+                [imageWidth],
+                reason: 'no seam in row $y of $glyph at $dimensions',
+              );
+            }
+          }
+
+          image.dispose();
+          picture.dispose();
+        }
+      }
+    }
+  });
+
   test('procedural glyphs do not bleed outside their cell', () async {
     final recorder = PictureRecorder();
     final canvas = Canvas(recorder);

@@ -26,6 +26,7 @@ class RenderTerminal extends RenderBox with RelayoutWhenSystemFontsChangeMixin {
     required double backgroundOpacity,
     required TerminalStyle textStyle,
     required TextScaler textScaler,
+    double devicePixelRatio = 1.0,
     required TerminalTheme theme,
     required FocusNode focusNode,
     required TerminalCursorType cursorType,
@@ -54,7 +55,7 @@ class RenderTerminal extends RenderBox with RelayoutWhenSystemFontsChangeMixin {
           textStyle: textStyle,
           textScaler: textScaler,
           cellForegroundFilter: paintExtension?.cellForegroundFilter,
-        );
+        )..devicePixelRatio = devicePixelRatio;
 
   Terminal _terminal;
   set terminal(Terminal terminal) {
@@ -116,6 +117,12 @@ class RenderTerminal extends RenderBox with RelayoutWhenSystemFontsChangeMixin {
     if (value == _painter.textScaler) return;
     _painter.textScaler = value;
     markNeedsLayout();
+  }
+
+  set devicePixelRatio(double value) {
+    if (value == _painter.devicePixelRatio) return;
+    _painter.devicePixelRatio = value;
+    markNeedsPaint();
   }
 
   set theme(TerminalTheme value) {
