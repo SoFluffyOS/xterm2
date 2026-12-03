@@ -119,11 +119,11 @@ class TerminalPainter {
   }
 
   /// How many physical pixels a logical pixel takes where the terminal is
-  /// drawn.
+  /// drawn. A ratio of 0 or less is ignored, and the last one kept.
   double get devicePixelRatio => _devicePixelRatio;
   double _devicePixelRatio = 1.0;
   set devicePixelRatio(double value) {
-    if (value == _devicePixelRatio) return;
+    if (value <= 0 || value == _devicePixelRatio) return;
     _devicePixelRatio = value;
   }
 

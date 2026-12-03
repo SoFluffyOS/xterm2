@@ -1257,6 +1257,33 @@ void main() {
 
     image.dispose();
   });
+
+  test('the painter keeps its last pixel ratio for one of 0 or less', () {
+    final painter = TerminalPainter(
+      theme: TerminalThemes.whiteOnBlack,
+      textStyle: const TerminalStyle(),
+      textScaler: TextScaler.noScaling,
+    )..devicePixelRatio = 2;
+
+    for (final ratio in [0.0, -1.0]) {
+      painter.devicePixelRatio = ratio;
+      expect(painter.devicePixelRatio, 2);
+    }
+    painter.dispose();
+  });
+
+  test('TerminalStyle refuses a boxDrawingWeight of 0 or less', () {
+    for (final weight in [0.0, -0.1]) {
+      expect(
+        () => TerminalStyle(boxDrawingWeight: weight),
+        throwsAssertionError,
+      );
+    }
+    expect(
+      const TerminalStyle().copyWith(boxDrawingWeight: 0.08).boxDrawingWeight,
+      0.08,
+    );
+  });
 }
 
 Future<ui.Image> _paintCursor(
