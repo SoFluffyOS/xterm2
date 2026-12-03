@@ -1258,22 +1258,26 @@ void main() {
     image.dispose();
   });
 
-  test('the painter keeps its last pixel ratio for one of 0 or less', () {
+  test(
+      'the painter keeps its last pixel ratio for one that is not positive '
+      'and finite', () {
     final painter = TerminalPainter(
       theme: TerminalThemes.whiteOnBlack,
       textStyle: const TerminalStyle(),
       textScaler: TextScaler.noScaling,
     )..devicePixelRatio = 2;
 
-    for (final ratio in [0.0, -1.0]) {
+    for (final ratio in [0.0, -1.0, double.nan, double.infinity]) {
       painter.devicePixelRatio = ratio;
       expect(painter.devicePixelRatio, 2);
     }
     painter.dispose();
   });
 
-  test('TerminalStyle refuses a boxDrawingWeight of 0 or less', () {
-    for (final weight in [0.0, -0.1]) {
+  test(
+      'TerminalStyle refuses a boxDrawingWeight that is not positive and '
+      'finite', () {
+    for (final weight in [0.0, -0.1, double.nan, double.infinity]) {
       expect(
         () => TerminalStyle(boxDrawingWeight: weight),
         throwsAssertionError,

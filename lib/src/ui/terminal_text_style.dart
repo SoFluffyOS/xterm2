@@ -54,8 +54,9 @@ class TerminalStyle {
     this.fontWeight,
     this.boxDrawingWeight,
   }) : assert(
-          boxDrawingWeight == null || boxDrawingWeight > 0,
-          'boxDrawingWeight must be greater than 0',
+          boxDrawingWeight == null ||
+              (boxDrawingWeight > 0 && boxDrawingWeight < double.infinity),
+          'boxDrawingWeight must be a positive, finite number',
         );
 
   factory TerminalStyle.fromTextStyle(TextStyle textStyle) {
