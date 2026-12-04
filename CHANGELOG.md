@@ -1,11 +1,19 @@
-## [Unreleased]
+## [5.6.0] - 2026-12-04
 
-* A finger's tap acts when it lifts: it clears the selection or brings up
-  the keyboard then, not as it lands, so a finger that scrolls or holds does
-  neither. A mouse still acts on the press.
+* **Behavior change:** a finger's tap acts when it lifts: it clears the
+  selection or brings up the keyboard then, not as it lands, so a finger that
+  scrolls or holds does neither. A mouse still acts on the press.
 * Add `TerminalView.onLongPressStart`, called for a finger's long press
   instead of selecting the word under it, such as to open a menu.
-
+* Add `TerminalStyle.boxDrawingWeight`, the width of a light box-drawing line
+  as a fraction of the font size, to draw `─`, `│` and their corners as thin
+  as the font's own strokes. Lines are rounded to whole device pixels, so
+  they're as thick wherever they fall and still join from cell to cell. Left
+  unset, they draw as before.
+* Add `TerminalStyle.measureCellSize`, the size of one cell in a style, to
+  tell how many columns and rows a view would hold at another font size.
+* In an app with several windows, text input goes to the window the terminal
+  is drawn in, and follows it to another, instead of the app's first window.
 * Let a closed terminal go. Flutter keeps the last text input client after
   its connection closes, and that was the view's state, so a closed terminal
   and its buffer stayed in memory until another field took input. Each
