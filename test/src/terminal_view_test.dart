@@ -194,6 +194,63 @@ void main() {
     expect(await picture(), isNot(whole));
   });
 
+  testWidgets(
+      'a rounded corner meets its line on the same pixels between '
+      'physical pixels', (tester) async {
+    const ratio = 1.25;
+    tester.view.devicePixelRatio = ratio;
+    tester.view.physicalSize = const Size(250, 125);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final shot = GlobalKey();
+    final view = GlobalKey<TerminalViewState>();
+    final terminal = Terminal()..write('╭─────');
+    await tester.pumpWidget(
+      MaterialApp(
+        home: RepaintBoundary(
+          key: shot,
+          // A logical pixel is 1.25 physical ones, so the terminal starts
+          // between two of them.
+          child: Padding(
+            padding: const EdgeInsets.only(top: 1),
+            child: TerminalView(
+              terminal,
+              key: view,
+              theme: TerminalThemes.whiteOnBlack,
+              // One logical pixel, 1.25 physical ones, drawn as one.
+              textStyle: const TerminalStyle(
+                fontSize: 20,
+                height: 1,
+                boxDrawingWeight: 0.05,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final boundary =
+        shot.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+    final (width, bytes) = (await tester.runAsync(() async {
+      final image = await boundary.toImage(pixelRatio: ratio);
+      final data = await image.toByteData();
+      final width = image.width;
+      image.dispose();
+      return (width, data!);
+    }))!;
+    final cell = view.currentState!.renderTerminal.cellSize;
+    // The red of each lit pixel in a column of the first row, by its row.
+    Map<int, int> column(int x) => {
+          for (var y = 0; y < ((1 + cell.height) * ratio).ceil(); y++)
+            if (bytes.getUint8((y * width + x) * 4) != 0)
+              y: bytes.getUint8((y * width + x) * 4),
+        };
+    final join = (cell.width * ratio).round();
+    final straight = column(join);
+    expect(straight.values, [255]);
+    expect(column(join - 1), straight);
+  });
+
   testWidgets('TerminalView reports no change for a theme of the same colors', (
     tester,
   ) async {

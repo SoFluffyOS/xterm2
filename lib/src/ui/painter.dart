@@ -118,6 +118,28 @@ class TerminalPainter {
     _paragraphCache.clear();
   }
 
+  /// How many physical pixels a logical pixel takes where the terminal is
+  /// drawn. A ratio that isn't a positive, finite number is ignored, and the
+  /// last one kept.
+  double get devicePixelRatio => _devicePixelRatio;
+  double _devicePixelRatio = 1.0;
+  set devicePixelRatio(double value) {
+    if (!value.isFinite || value <= 0 || value == _devicePixelRatio) return;
+    _devicePixelRatio = value;
+  }
+
+  /// The width of a light box-drawing line, from
+  /// [TerminalStyle.boxDrawingWeight] at the scaled font size, or null for
+  /// the default. It's rounded to whole physical pixels, at least one, so a
+  /// line covers as many pixels wherever it falls.
+  double? get _boxLineWidth {
+    final weight = _textStyle.boxDrawingWeight;
+    if (weight == null) return null;
+    final width = _textScaler.scale(_textStyle.fontSize) * weight;
+    final pixels = max(1.0, (width * _devicePixelRatio).roundToDouble());
+    return pixels / _devicePixelRatio;
+  }
+
   Size _measureCharSize() =>
       _textStyle.measureCellSize(textScaler: _textScaler);
 
@@ -548,6 +570,8 @@ class TerminalPainter {
           _cellSize,
           charCode,
           _foregroundPaint,
+          lineWidth: _boxLineWidth,
+          devicePixelRatio: _devicePixelRatio,
         )) {
       _paintManualDecorations(
         canvas,

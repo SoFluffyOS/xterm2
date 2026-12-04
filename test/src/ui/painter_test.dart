@@ -832,6 +832,124 @@ void main() {
     );
     expect(style.copyWith(fontFamilyFallback: ['A', 'C']), isNot(style));
     expect(style.copyWith(drawBoldTextWithBrightColors: true), isNot(style));
+    expect(style.copyWith(boxDrawingWeight: 0.08), isNot(style));
+  });
+
+  test('TerminalStyle.boxDrawingWeight sets box lines from the font size',
+      () async {
+    final widths = <String, int>{};
+    for (final (name, weight, scaler) in [
+      ('default', null, TextScaler.noScaling),
+      ('0.05', 0.05, TextScaler.noScaling),
+      ('0.05 scaled twice', 0.05, const TextScaler.linear(2)),
+    ]) {
+      final painter = TerminalPainter(
+        theme: TerminalThemes.whiteOnBlack,
+        textStyle: TerminalStyle(
+          fontSize: 20,
+          height: 1,
+          boxDrawingWeight: weight,
+        ),
+        textScaler: scaler,
+      );
+      final line = BufferLine(1)..setCell(0, 0x2500, 1, CursorStyle());
+
+      final image = await _paintLine(painter, line);
+      final bytes = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+      if (bytes == null) {
+        fail('Expected line image bytes');
+      }
+      widths[name] = _alphaRunInColumn(bytes, image.width, image.height, 2);
+
+      image.dispose();
+      painter.dispose();
+    }
+
+    expect(widths['0.05'], 1);
+    expect(widths['0.05 scaled twice'], 2);
+    expect(widths['default'], greaterThan(widths['0.05']!));
+  });
+
+  test('box lines cover whole physical pixels at a fractional pixel ratio',
+      () async {
+    const ratio = 1.1;
+    final painter = TerminalPainter(
+      theme: TerminalThemes.whiteOnBlack,
+      // 1.2 logical pixels, 1.32 physical ones.
+      textStyle: const TerminalStyle(
+        fontSize: 20,
+        height: 1,
+        boxDrawingWeight: 0.06,
+      ),
+      textScaler: TextScaler.noScaling,
+    )..devicePixelRatio = ratio;
+    final line = BufferLine(1)..setCell(0, 0x2500, 1, CursorStyle());
+    final recorder = ui.PictureRecorder();
+    final canvas = ui.Canvas(recorder)..scale(ratio);
+    for (var row = 0; row < 4; row++) {
+      painter.paintLine(
+        canvas,
+        ui.Offset(0, row * painter.cellSize.height),
+        line,
+      );
+    }
+    final picture = recorder.endRecording();
+    final image = await picture.toImage(20, 100);
+    final bytes = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+    if (bytes == null) {
+      fail('Expected line image bytes');
+    }
+
+    final runs = <int>[];
+    var run = 0;
+    for (var y = 0; y < image.height; y++) {
+      if (_alphaAt(bytes, image.width, 2, y) != 0) {
+        run++;
+      } else if (run > 0) {
+        runs.add(run);
+        run = 0;
+      }
+    }
+    expect(runs, [1, 1, 1, 1]);
+
+    image.dispose();
+    picture.dispose();
+    painter.dispose();
+  });
+
+  test('a rounded corner meets the line it joins on the same pixels', () async {
+    const ratio = 1.25;
+    const origin = ui.Offset(1, 0.2);
+    final painter = TerminalPainter(
+      theme: TerminalThemes.whiteOnBlack,
+      // One logical pixel, 1.25 physical ones, drawn as one.
+      textStyle: const TerminalStyle(
+        fontSize: 20,
+        height: 1,
+        boxDrawingWeight: 0.05,
+      ),
+      textScaler: TextScaler.noScaling,
+    )..devicePixelRatio = ratio;
+    final line = BufferLine(2)
+      ..setCell(0, 0x256d, 1, CursorStyle())
+      ..setCell(1, 0x2500, 1, CursorStyle());
+
+    final image = await _paintLineAtRatio(painter, line, origin, ratio);
+    final bytes = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+    if (bytes == null) {
+      fail('Expected corner image bytes');
+    }
+
+    final join = ((origin.dx + painter.cellSize.width) * ratio).round();
+    final straight = _alphasInColumn(bytes, image.width, image.height, join);
+    expect(straight.values, [255]);
+    expect(
+      _alphasInColumn(bytes, image.width, image.height, join - 1),
+      straight,
+    );
+
+    image.dispose();
+    painter.dispose();
   });
 
   test('paintLine strikes through procedural glyphs', () async {
@@ -1174,6 +1292,37 @@ void main() {
 
     image.dispose();
   });
+
+  test(
+      'the painter keeps its last pixel ratio for one that is not positive '
+      'and finite', () {
+    final painter = TerminalPainter(
+      theme: TerminalThemes.whiteOnBlack,
+      textStyle: const TerminalStyle(),
+      textScaler: TextScaler.noScaling,
+    )..devicePixelRatio = 2;
+
+    for (final ratio in [0.0, -1.0, double.nan, double.infinity]) {
+      painter.devicePixelRatio = ratio;
+      expect(painter.devicePixelRatio, 2);
+    }
+    painter.dispose();
+  });
+
+  test(
+      'TerminalStyle refuses a boxDrawingWeight that is not positive and '
+      'finite', () {
+    for (final weight in [0.0, -0.1, double.nan, double.infinity]) {
+      expect(
+        () => TerminalStyle(boxDrawingWeight: weight),
+        throwsAssertionError,
+      );
+    }
+    expect(
+      const TerminalStyle().copyWith(boxDrawingWeight: 0.08).boxDrawingWeight,
+      0.08,
+    );
+  });
 }
 
 Future<ui.Image> _paintCursor(
@@ -1280,4 +1429,44 @@ int _paintedColumnCount(ByteData byteData, int width, int y, int endX) {
     }
   }
   return count;
+}
+
+int _alphaRunInColumn(ByteData byteData, int width, int height, int x) {
+  var run = 0;
+  for (var y = 0; y < height; y++) {
+    if (_alphaAt(byteData, width, x, y) != 0) {
+      run++;
+    }
+  }
+  return run;
+}
+
+/// Paints [line] at [origin] on a canvas scaled by [ratio], as a screen of
+/// that pixel ratio shows it, into an image as large as the line.
+Future<ui.Image> _paintLineAtRatio(
+  TerminalPainter painter,
+  BufferLine line,
+  ui.Offset origin,
+  double ratio,
+) async {
+  final recorder = ui.PictureRecorder();
+  final canvas = ui.Canvas(recorder)..scale(ratio);
+  painter.paintLine(canvas, origin, line);
+  final picture = recorder.endRecording();
+  final cell = painter.cellSize;
+  final image = await picture.toImage(
+    ((origin.dx + cell.width * line.length) * ratio).ceil(),
+    ((origin.dy + cell.height) * ratio).ceil(),
+  );
+  picture.dispose();
+  return image;
+}
+
+/// The alpha of each painted pixel in the column at [x], by its row.
+Map<int, int> _alphasInColumn(ByteData byteData, int width, int height, int x) {
+  return {
+    for (var y = 0; y < height; y++)
+      if (_alphaAt(byteData, width, x, y) != 0)
+        y: _alphaAt(byteData, width, x, y),
+  };
 }

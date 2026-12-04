@@ -52,7 +52,12 @@ class TerminalStyle {
     this.fontFamilyFallback = _kDefaultFontFamilyFallback,
     this.drawBoldTextWithBrightColors = true,
     this.fontWeight,
-  });
+    this.boxDrawingWeight,
+  }) : assert(
+          boxDrawingWeight == null ||
+              (boxDrawingWeight > 0 && boxDrawingWeight < double.infinity),
+          'boxDrawingWeight must be a positive, finite number',
+        );
 
   factory TerminalStyle.fromTextStyle(TextStyle textStyle) {
     return TerminalStyle(
@@ -79,6 +84,19 @@ class TerminalStyle {
   final bool drawBoldTextWithBrightColors;
 
   final int? fontWeight;
+
+  /// The width of a light box-drawing line, such as `─` or `│`, as a
+  /// fraction of [fontSize], scaled with the text as its glyphs are, and
+  /// rounded to whole physical pixels, at least one, so that a line is as
+  /// thick wherever it falls. Heavy lines are twice as wide, and double
+  /// lines are two light lines a light line apart.
+  ///
+  /// Set it to the font's own stroke, its light horizontal line's height
+  /// over its units per em, to draw the lines as thin as the font would
+  /// while keeping them whole from cell to cell. When null, the lines are
+  /// 12% of the cell's width, at least one pixel, plus the overlap that
+  /// joins neighbouring cells.
+  final double? boxDrawingWeight;
 
   TextStyle toTextStyle({
     Color? color,
@@ -162,10 +180,12 @@ class TerminalStyle {
     List<String>? fontFamilyFallback,
     bool? drawBoldTextWithBrightColors,
     int? fontWeight,
+    double? boxDrawingWeight,
   }) {
     return TerminalStyle(
       fontSize: fontSize ?? this.fontSize,
       fontWeight: fontWeight ?? this.fontWeight,
+      boxDrawingWeight: boxDrawingWeight ?? this.boxDrawingWeight,
       height: height ?? this.height,
       fontFamily: fontFamily ?? this.fontFamily,
       fontFamilyFallback: fontFamilyFallback ?? this.fontFamilyFallback,
@@ -179,6 +199,7 @@ class TerminalStyle {
     if (identical(this, other)) return true;
     if (other is! TerminalStyle) return false;
     if (fontWeight != other.fontWeight ||
+        boxDrawingWeight != other.boxDrawingWeight ||
         fontSize != other.fontSize ||
         height != other.height ||
         fontFamily != other.fontFamily ||
@@ -202,5 +223,6 @@ class TerminalStyle {
         drawBoldTextWithBrightColors,
         Object.hashAll(fontFamilyFallback),
         fontWeight,
+        boxDrawingWeight,
       );
 }

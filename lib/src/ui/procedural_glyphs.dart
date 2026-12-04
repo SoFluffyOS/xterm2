@@ -464,13 +464,25 @@ const _octantMasks = <int>[
   0xfe,
 ];
 
+/// Paints [codePoint] in the cell at [offset] when it's one of the glyphs
+/// drawn here rather than by the font, and tells whether it was.
+///
+/// [lineWidth] is the width of a light box-drawing line in logical pixels,
+/// as drawn; heavy lines are twice as wide. When null, light lines are 12%
+/// of the cell's width, at least one pixel, plus the overlap.
+///
+/// [devicePixelRatio] is how many physical pixels a logical pixel takes. At a
+/// set [lineWidth], a rounded corner's curve stays far enough inside its cell
+/// for the pixels at its edges to be filled as the lines it joins are.
 bool paintProceduralGlyph(
   Canvas canvas,
   Offset offset,
   Size cellSize,
   int codePoint,
-  Paint paint,
-) {
+  Paint paint, {
+  double? lineWidth,
+  double devicePixelRatio = 1.0,
+}) {
   if (!_isProceduralGlyph(codePoint)) {
     return false;
   }
@@ -483,6 +495,8 @@ bool paintProceduralGlyph(
     cellSize,
     codePoint,
     paint,
+    lineWidth,
+    devicePixelRatio,
   );
   canvas.restore();
   return painted;
@@ -494,6 +508,8 @@ bool _paintProceduralGlyph(
   Size cellSize,
   int codePoint,
   Paint paint,
+  double? lineWidth,
+  double devicePixelRatio,
 ) {
   final x = offset.dx;
   final y = offset.dy;
@@ -1037,8 +1053,18 @@ bool _paintProceduralGlyph(
     return true;
   }
 
-  final thin = max(1.0, width * 0.12);
-  final heavy = max(2.0, width * 0.30);
+  final thin = lineWidth ?? max(1.0, width * 0.12);
+  final heavy = switch (lineWidth) {
+    null => max(2.0, width * 0.30),
+    final double light => light * 2,
+  };
+  // How much wider than its thickness a line is drawn on either side: a set
+  // width is drawn as it is across the line, and overlaps the next cell
+  // along it alone.
+  final across = switch (lineWidth) {
+    null => overlap,
+    _ => 0.0,
+  };
   final centerX = x + width / 2;
   final centerY = y + height / 2;
 
@@ -1341,8 +1367,20 @@ bool _paintProceduralGlyph(
     );
   }
 
+  void fillHorizontal(Rect rect) => canvas.drawRect(
+        Rect.fromLTRB(rect.left - overlap, rect.top - across,
+            rect.right + overlap, rect.bottom + across),
+        fillPaint,
+      );
+
+  void fillVertical(Rect rect) => canvas.drawRect(
+        Rect.fromLTRB(rect.left - across, rect.top - overlap,
+            rect.right + across, rect.bottom + overlap),
+        fillPaint,
+      );
+
   void horizontal(double start, double end, double thickness) {
-    fill(Rect.fromLTRB(
+    fillHorizontal(Rect.fromLTRB(
         start, centerY - thickness / 2, end, centerY + thickness / 2));
   }
 
@@ -1352,7 +1390,7 @@ bool _paintProceduralGlyph(
     double lineY,
     double thickness,
   ) {
-    fill(Rect.fromLTRB(
+    fillHorizontal(Rect.fromLTRB(
       start,
       lineY - thickness / 2,
       end,
@@ -1361,7 +1399,7 @@ bool _paintProceduralGlyph(
   }
 
   void vertical(double start, double end, double thickness) {
-    fill(Rect.fromLTRB(
+    fillVertical(Rect.fromLTRB(
         centerX - thickness / 2, start, centerX + thickness / 2, end));
   }
 
@@ -1371,7 +1409,7 @@ bool _paintProceduralGlyph(
     double lineX,
     double thickness,
   ) {
-    fill(Rect.fromLTRB(
+    fillVertical(Rect.fromLTRB(
       lineX - thickness / 2,
       start,
       lineX + thickness / 2,
@@ -1428,7 +1466,7 @@ bool _paintProceduralGlyph(
 
   if (codePoint >= 0x2550 && codePoint <= 0x256c) {
     final arms = _doubleLineBoxArms[codePoint - 0x2550];
-    final doubleOffset = thin + overlap * 2;
+    final doubleOffset = thin + across * 2;
 
     void horizontalArm(double start, double end, int shift) {
       final style = (arms >> shift) & 3;
@@ -1686,23 +1724,43 @@ bool _paintProceduralGlyph(
       };
       final radius = min(width, height) / 2;
       const controlPointScale = 0.25;
-      final arcPath = Path()
-        ..moveTo(centerX, verticalY)
-        ..lineTo(centerX, centerY + verticalDirection * radius)
-        ..cubicTo(
-          centerX,
-          centerY + verticalDirection * controlPointScale * radius,
-          centerX + horizontalDirection * controlPointScale * radius,
-          centerY,
-          centerX + horizontalDirection * radius,
-          centerY,
-        )
-        ..lineTo(horizontalX, centerY);
+      // At a set line width, the arc's straight ends are filled as the lines
+      // they join are, so that they fall on the same pixels wherever the
+      // terminal sits, and only its curve is antialiased. The curve turns a
+      // pixel and a half inside the cell's edges, as far in as the last pixel
+      // the cell holds can start, so that pixel is the line's alone.
+      final turn = switch (lineWidth) {
+        null => radius,
+        _ => radius - 1.5 / devicePixelRatio,
+      };
+      final curveX = centerX + horizontalDirection * turn;
+      final curveY = centerY + verticalDirection * turn;
+      final arcPath = Path();
+      if (lineWidth == null) {
+        arcPath
+          ..moveTo(centerX, verticalY)
+          ..lineTo(centerX, curveY);
+      } else {
+        horizontal(min(curveX, horizontalX), max(curveX, horizontalX), thin);
+        vertical(min(curveY, verticalY), max(curveY, verticalY), thin);
+        arcPath.moveTo(centerX, curveY);
+      }
+      arcPath.cubicTo(
+        centerX,
+        centerY + verticalDirection * controlPointScale * turn,
+        centerX + horizontalDirection * controlPointScale * turn,
+        centerY,
+        curveX,
+        centerY,
+      );
+      if (lineWidth == null) {
+        arcPath.lineTo(horizontalX, centerY);
+      }
       canvas.drawPath(
         arcPath,
         Paint()
           ..color = paint.color
-          ..strokeWidth = thin + overlap * 2
+          ..strokeWidth = thin + across * 2
           ..style = PaintingStyle.stroke
           ..strokeCap = StrokeCap.butt
           ..strokeJoin = StrokeJoin.round
@@ -1718,7 +1776,7 @@ bool _paintProceduralGlyph(
       final overshootY = slopeY / 2;
       final strokePaint = Paint()
         ..color = paint.color
-        ..strokeWidth = thin + overlap * 2
+        ..strokeWidth = thin + across * 2
         ..style = PaintingStyle.stroke
         ..strokeCap = StrokeCap.butt
         ..isAntiAlias = true;
