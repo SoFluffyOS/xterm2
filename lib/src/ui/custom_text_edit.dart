@@ -21,6 +21,7 @@ class CustomTextEdit extends StatefulWidget {
     this.inputAction = TextInputAction.newline,
     this.keyboardAppearance = Brightness.light,
     this.deleteDetection = false,
+    this.enableSuggestions = false,
   });
 
   final Widget child;
@@ -52,6 +53,8 @@ class CustomTextEdit extends StatefulWidget {
   final Brightness keyboardAppearance;
 
   final bool deleteDetection;
+
+  final bool enableSuggestions;
 
   /// The view text input goes to; null for the one this widget is drawn
   /// in, which may be another window's than the app's first.
@@ -106,7 +109,25 @@ class CustomTextEditState extends State<CustomTextEdit> {
       if (oldWidget.readOnly && widget.focusNode.hasFocus) {
         _openInputConnection();
       }
+      if (widget.enableSuggestions != oldWidget.enableSuggestions ||
+          widget.inputType != oldWidget.inputType) {
+        // Sending what's composed changes the terminal, which can't be done
+        // while it builds.
+        WidgetsBinding.instance.addPostFrameCallback((_) => _reconnect());
+      }
     }
+  }
+
+  /// Android reads what kind of keyboard is asked for only as a connection
+  /// opens. The keyboard stays up, as the new one opens at once.
+  void _reconnect() {
+    if (!mounted || !hasInputConnection) {
+      return;
+    }
+
+    commitComposing();
+    _closeInputConnectionIfNeeded();
+    _openInputConnection();
   }
 
   @override
@@ -140,6 +161,17 @@ class CustomTextEditState extends State<CustomTextEdit> {
     if (hasInputConnection) {
       _connection?.close();
     }
+  }
+
+  /// Sends what the input method is composing as it is, and has it start a
+  /// new word.
+  void commitComposing() {
+    final value = _currentEditingState;
+    if (value.composing.isValid && !value.composing.isCollapsed) {
+      widget.onComposing(null);
+      widget.onInsert(value.composing.textInside(value.text));
+    }
+    _resetEditingState();
   }
 
   void setEditingState(TextEditingValue value) {
@@ -209,7 +241,7 @@ class CustomTextEditState extends State<CustomTextEdit> {
         inputAction: widget.inputAction,
         keyboardAppearance: widget.keyboardAppearance,
         autocorrect: false,
-        enableSuggestions: false,
+        enableSuggestions: widget.enableSuggestions,
         enableIMEPersonalizedLearning: false,
       );
 
@@ -271,15 +303,26 @@ class CustomTextEditState extends State<CustomTextEdit> {
 
   /// Whether the editing text is kept until the input method is idle,
   /// instead of cleared after each commit: on desktop systems, whose input
-  /// methods compose from the keys the terminal leaves them.
+  /// methods compose from the keys the terminal leaves them, and with
+  /// [CustomTextEdit.enableSuggestions].
   ///
   /// Clearing after each commit races such an input method: a Korean one
   /// commits a syllable and starts the next as two updates from one key,
   /// and a clear arriving between them sends the syllable twice and drops
   /// the next one's first letter. Phones' keyboards and [deleteDetection]
   /// rely on the clear, so they keep it.
+  ///
+  /// A phone's keyboard that may suggest needs the word it's changing. Newer
+  /// versions of Gboard don't compose: they write `dep`, then replace it
+  /// with `dép`, and without the word they only write single letters.
   bool get _keepsEditingText {
-    if (kIsWeb || widget.deleteDetection) {
+    if (kIsWeb) {
+      return false;
+    }
+    if (widget.enableSuggestions) {
+      return true;
+    }
+    if (widget.deleteDetection) {
       return false;
     }
 
@@ -319,7 +362,12 @@ class CustomTextEditState extends State<CustomTextEdit> {
       false => null,
     });
 
-    if (!isComposing && text.length > _maximumEditingLength) {
+    if (text.length < initLength) {
+      // Backspace with nothing left of what was typed here: it took one of
+      // the characters [deleteDetection] starts with.
+      widget.onDelete();
+      _resetEditingState();
+    } else if (!isComposing && text.length > _maximumEditingLength) {
       _resetEditingState();
     }
   }
