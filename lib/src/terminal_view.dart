@@ -118,6 +118,7 @@ class TerminalView extends StatefulWidget {
     this.alwaysShowCursor = false,
     this.paintExtension,
     this.deleteDetection = false,
+    this.enableSuggestions = false,
     this.shortcuts,
     this.onKeyEvent,
     this.readOnly = false,
@@ -233,6 +234,22 @@ class TerminalView extends StatefulWidget {
   /// emit hardware delete event. Prefered on mobile platforms. [false] by
   /// default.
   final bool deleteDetection;
+
+  /// Whether the on-screen keyboard may suggest words. [false] by default.
+  ///
+  /// Android's keyboards put letters together, as Vietnamese Telex does with
+  /// `ghi chus`, only when they may suggest. Some then hold each word back
+  /// until it's finished, and the terminal shows it as composing text: a
+  /// program that reacts to single letters gets them late. Others change
+  /// letters they already typed, which reach the program as Backspace and
+  /// the new letters. So offer it as a choice, and call
+  /// [TerminalViewState.commitComposing] before sending a key from a button
+  /// of your own.
+  ///
+  /// It needs a [keyboardType] that isn't [TextInputType.visiblePassword],
+  /// which asks for no suggestions itself. The keyboard is still asked not
+  /// to correct words and not to learn from them.
+  final bool enableSuggestions;
 
   /// Shortcuts for this terminal. This has higher priority than input handler
   /// of the terminal If not provided, [defaultTerminalShortcuts] will be used.
@@ -516,6 +533,7 @@ class TerminalViewState extends State<TerminalView> {
         inputType: widget.keyboardType,
         keyboardAppearance: widget.keyboardAppearance,
         deleteDetection: widget.deleteDetection,
+        enableSuggestions: widget.enableSuggestions,
         onInsert: _onInsert,
         onDelete: () {
           _scrollToBottom();
@@ -602,6 +620,15 @@ class TerminalViewState extends State<TerminalView> {
 
   void closeKeyboard() {
     _customTextEditKey.currentState?.closeKeyboard();
+  }
+
+  /// Sends the word the keyboard is still composing to the terminal as it is
+  /// now, if there is one, and has the keyboard start a new word.
+  ///
+  /// Call it before sending a key that didn't come from the keyboard, such as
+  /// Tab from a button, so the word arrives first.
+  void commitComposing() {
+    _customTextEditKey.currentState?.commitComposing();
   }
 
   Rect get cursorRect {

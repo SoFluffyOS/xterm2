@@ -1,3 +1,15 @@
+## [Unreleased]
+
+* Add `TerminalView.enableSuggestions`, off by default, to let the on-screen
+  keyboard suggest words. Android's keyboards put letters together, as in
+  Vietnamese Telex, only when they may. A keyboard that changes letters it
+  already wrote, as newer versions of Gboard do instead of composing, has them
+  changed in the terminal with Backspace. Corrections and learning stay off.
+* Add `TerminalViewState.commitComposing`, which sends the word the keyboard is
+  still composing and has it start a new one, for a view's own key buttons to
+  call first.
+* A new `TerminalView.keyboardType` takes effect while the keyboard is open.
+
 ## [5.6.0] - 2026-12-04
 
 * **Behavior change:** a finger's tap acts when it lifts: it clears the
