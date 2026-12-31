@@ -1,4 +1,4 @@
-## [Unreleased]
+## [5.7.0] - 2026-12-31
 
 * Add `TerminalView.enableSuggestions`, off by default, to let the on-screen
   keyboard suggest words. Android's keyboards put letters together, as in
